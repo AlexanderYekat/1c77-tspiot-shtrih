@@ -23,7 +23,9 @@ type
     destructor Destroy; override;
     function Submit(const Id, Body: string; const Execute: TReceiptExecute): string;
     function Status(const Id: string): string;
-    function Resolve(Request: TJSONObject; const DeviceSerial: string): string;
+    function Resolve(Request: TJSONObject; const DeviceSerial: string): string; overload;
+    function Resolve(Request: TJSONObject; const DeviceSerial: string;
+      out Applied: Boolean): string; overload;
     procedure Progress(const State, Description: string);
     function Busy: Boolean;
     function Stopping: Boolean;
@@ -203,9 +205,17 @@ begin
 end;
 
 function TReceiptJournal.Resolve(Request: TJSONObject; const DeviceSerial: string): string;
+var Applied: Boolean;
+begin
+  Result := Resolve(Request, DeviceSerial, Applied);
+end;
+
+function TReceiptJournal.Resolve(Request: TJSONObject; const DeviceSerial: string;
+  out Applied: Boolean): string;
 var Id, Hash, Saved, Action, Evidence, OperatorName, Expected: string;
   OldResponse, NextResponse, Audit: TJSONObject; Number: Integer;
 begin
+  Applied := False;
   Id := LowerCase(Request.GetValue<string>('operationId', ''));
   if not ValidId(Id) then Exit(Response(Id, 'invalid', 'Некорректный operationId', False));
   FLock.Enter;
@@ -266,6 +276,7 @@ begin
           FResponse := Saved;
           raise;
         end;
+        Applied := True; // Only a newly saved decision ends the previous attempt.
         Result := FResponse;
       finally NextResponse.Free; end;
     finally OldResponse.Free; end;

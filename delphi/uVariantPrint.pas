@@ -1871,7 +1871,7 @@ function TVariantPrint.ReceiptStatusJson(const Id: string): string;
 begin Result := FReceipts.Status(Id); end;
 
 function TVariantPrint.ResolveReceiptJson(const Body: string): string;
-var Req: TJSONObject; Serial: string;
+var Req: TJSONObject; Serial: string; Applied: Boolean;
 begin
   // Do not wait for a live receipt while holding its device lock.
   if ReceiptBusy then Exit(JsonError('ККТ ещё выполняет чек; дождитесь результата'));
@@ -1887,7 +1887,13 @@ begin
     Serial := ReadSerialNumber;
     if Trim(Serial) = '' then Exit(JsonError('Не удалось определить заводской номер ККТ'));
     Req := ParseJsonObjectOrRaise(Body, 'ResolveReceiptJson', FLog);
-    try Result := FReceipts.Resolve(Req, Serial); finally Req.Free; end;
+    try
+      Result := FReceipts.Resolve(Req, Serial, Applied);
+      // An external driver cancellation can invalidate both KKT and permission results.
+      // Keep the device lock until invalidated. A replay must preserve new checks.
+      if Applied then
+        ClearMarkCache;
+    finally Req.Free; end;
   finally FLock.Leave; end;
 end;
 
